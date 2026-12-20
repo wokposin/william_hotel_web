@@ -32,7 +32,6 @@ export default function BookRoom() {
     const [searchParams] = useSearchParams();
     const location = useLocation();
 
-
     const [type, setType] = useState("text");
 
     const { openModal, closeModal } = useModal();

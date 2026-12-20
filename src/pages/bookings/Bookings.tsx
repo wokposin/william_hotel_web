@@ -17,6 +17,7 @@ import { attachRoomDataToBookings, } from "../../utils/booking-helper";
 import { PAGINATION_PAGE_NUMBER } from "../../constants";
 import { formatDateTime } from "../../utils/date";
 import { capitalizeFirst, capitalizeWords, padNumber } from "../../utils/string";
+import AdvancePaymentModal from "../../Modal/AdvancePaymentModal";
 
 const columns: TableColumn[] = [
   { key: "bookingNo", label: "Book No.", },
@@ -70,15 +71,100 @@ const BookingPage = () => {
 
   // const [selectedGuest, setSelectedGuest] = useState<Customer>({} as Customer);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-    const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
 
   const [bookingData, setBookingData] = (
     useState<Booking & { totalBeforeDiscount: number }>({} as Booking & { totalBeforeDiscount: number })
   );
   const [bookedRoomsData, setBookedRoomsData] = useState<BookedRoom[]>({} as BookedRoom[]);
+  const [showAdvancePayment, setShowAdvancePayment] = useState(false);
+
+  const [selectedPaymentBooking, setSelectedPaymentBooking] = useState<{
+    id: string;
+    bookingNo: number;
+    guestName: string;
+    totalAmount: number;
+    amountPaid: number;
+  } | null>(null);
 
   // const [showGuestModal, setShowGuestModal] = useState(false);
   // const [access, setAccess] = useState({ forceDeleteBooking: false, updateBooking: false });
+
+  // const paymentStatus =
+  // amountPaid <= 0
+  //   ? "Pending"
+  //   : amountPaid >= totalAmount
+  //     ? "Paid"
+  //     : "Partially Paid";
+
+  const openAdvancePayment = async (bookingId: string) => {
+    try {
+      setLoading(true);
+
+      const cache = await initAllStores();
+
+      const booking: Booking | null = await cache.getBy("bookings", {
+        id: bookingId,
+      });
+
+      if (!booking) return;
+
+      const bookedRooms: BookedRoom[] = await cache.getAllBy(
+        "bookedRooms",
+        { bookingId }
+      );
+
+      const totalAmount = bookedRooms.reduce(
+        (total, room) => total + (room.amount || 0) - (room.discount || 0),
+        0
+      );
+
+      // Prefer the actual cumulative payment amount returned by the backend.
+      // Fallback supports the existing all-or-nothing payment structure.
+      const amountPaid =
+        booking.amountPaid ??
+        bookedRooms.reduce(
+          (total, room) =>
+            total +
+            (room.isPaid
+              ? Math.max((room.amount || 0) - (room.discount || 0), 0)
+              : 0),
+          0
+        );
+
+      setSelectedPaymentBooking({
+        id: booking.id,
+        bookingNo: booking.bookingNo,
+        guestName: booking.customer?.name || bookedRooms[0]?.guestName || "Guest",
+        totalAmount,
+        amountPaid,
+      });
+
+      setShowAdvancePayment(true);
+    } catch (error) {
+      console.error("Failed to load booking payment details:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+
+  const handleAdvancePayment = (payment: {
+    amount: number;
+    paymentMethod: string;
+    reference?: string;
+  }) => {
+    if (!selectedPaymentBooking) return;
+
+    const payload = {
+      bookingId: selectedPaymentBooking.id,
+      ...payment,
+    };
+
+    console.log("Advance payment payload:", payload);
+
+    // TODO: Connect to your payment API.
+  };
 
   const syncBooking = useCallback(async (date?: { start: string, end: string }, search?: string) => {
     setLoading(true);
@@ -246,7 +332,7 @@ const BookingPage = () => {
 
 
   const filteredData = bookings.filter((b: BookingUi) => {
-    const matchesSearch = ( 
+    const matchesSearch = (
       b.name.toLowerCase().includes(search.toLowerCase()) ||
       b.bookingNo.includes(search)
     );
@@ -265,7 +351,7 @@ const BookingPage = () => {
         title={title}
         categories={categories}
         search={search}
-          onClickSearch={searchBookings}
+        onClickSearch={searchBookings}
         filterByDate={true}
         onCategorySelect={setSelectedCategory}
         onDateFilterApply={(start, end) => bookingsByDate(start, end)}
@@ -312,6 +398,21 @@ const BookingPage = () => {
         />
       )} */}
 
+      {selectedPaymentBooking && (
+        <AdvancePaymentModal
+          show={showAdvancePayment}
+          bookingNo={selectedPaymentBooking.bookingNo}
+          guestName={selectedPaymentBooking.guestName}
+          totalAmount={selectedPaymentBooking.totalAmount}
+          amountPaid={selectedPaymentBooking.amountPaid}
+          onClose={() => {
+            setShowAdvancePayment(false);
+            setSelectedPaymentBooking(null);
+          }}
+          onSubmit={handleAdvancePayment}
+        />
+      )}
+
       {filteredData.length >= 0 && (
         <Table
           columns={columns}
@@ -324,6 +425,10 @@ const BookingPage = () => {
                 {
                   label: "Rebook",
                   onClick: (b: BookingUi) => { navigate(`/rooms/book?bookingId=${b.id}`) },
+                },
+                {
+                  label: "Advance Payment",
+                  onClick: (b: BookingUi) => openAdvancePayment(b.id),
                 },
                 // {
                 //   label: "Guest Detail",
