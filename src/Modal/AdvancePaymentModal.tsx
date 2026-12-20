@@ -1,18 +1,21 @@
 
 import { useMemo, useState } from "react";
 import { FaTimes } from "react-icons/fa";
+import { padNumber } from "../utils/string";
 
 interface AdvancePaymentModalProps {
     show: boolean;
     bookingNo: string | number;
+    bookingId: string;
     guestName: string;
     totalAmount: number;
     amountPaid: number;
     onClose: () => void;
     onSubmit: (payment: {
         amount: number;
-        paymentMethod: string;
-        reference?: string;
+        bookingId: string;
+        // paymentMethod: string;
+        // reference?: string;
     }) => void;
 }
 
@@ -24,6 +27,7 @@ const formatCurrency = (amount: number) =>
 
 const AdvancePaymentModal = ({
     show,
+    bookingId,
     bookingNo,
     guestName,
     totalAmount,
@@ -54,8 +58,9 @@ const AdvancePaymentModal = ({
 
         onSubmit({
             amount: paymentAmount,
-            paymentMethod,
-            reference: reference.trim() || undefined,
+            bookingId,
+            // paymentMethod,
+            // reference: reference.trim() || undefined,
         });
 
         setAmount("");
@@ -99,7 +104,7 @@ const AdvancePaymentModal = ({
                                 Booking Information
                             </p>
                             <p className="mt-1 font-semibold text-slate-800">
-                                Booking #{bookingNo}
+                                Booking #{padNumber(Number(bookingNo))}
                             </p>
                             <p className="text-sm text-slate-500">{guestName}</p>
                         </div>
@@ -153,7 +158,7 @@ const AdvancePaymentModal = ({
                         )}
                     </div>
 
-                    <div>
+                    {/* <div>
                         <label className="mb-2 block text-sm font-medium text-slate-700">
                             Payment Method *
                         </label>
@@ -167,8 +172,8 @@ const AdvancePaymentModal = ({
                             <option value="POS">POS</option>
                             <option value="CARD">Card</option>
                         </select>
-                    </div>
-
+                    </div> */}
+{/* 
                     <div>
                         <label className="mb-2 block text-sm font-medium text-slate-700">
                             Payment Reference
@@ -181,7 +186,7 @@ const AdvancePaymentModal = ({
                             placeholder="Transaction reference or receipt number"
                             className="w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-blue-500"
                         />
-                    </div>
+                    </div> */}
 
                     <div className="flex gap-3 border-t pt-5">
                         <button

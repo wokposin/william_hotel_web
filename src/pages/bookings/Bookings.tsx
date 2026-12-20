@@ -18,22 +18,59 @@ import { PAGINATION_PAGE_NUMBER } from "../../constants";
 import { formatDateTime } from "../../utils/date";
 import { capitalizeFirst, capitalizeWords, padNumber } from "../../utils/string";
 import AdvancePaymentModal from "../../Modal/AdvancePaymentModal";
+import { sendRequest } from "../../utils/api";
+import { useToast } from "../../context/ToastContext";
+import { useModal } from "../../context/ConfirmModalContext";
+import User from "../../models/User";
+import { getUserHotel } from "../../utils/user-helper";
+
+// const columns: TableColumn[] = [
+//   { key: "bookingNo", label: "Book No.", },
+//   { key: "date", label: "Created At", responsive: "md" },
+//   { key: "name", label: "Guest", responsive: "md" },
+//   {
+//     key: "paymentStatus",
+//     label: "Payment Status",
+//     getClassName: (value) =>
+//       value === "Paid"
+//         ? "text-green-600 font-semibold"
+//         : "text-red-500 font-semibold",
+//     responsive: "md"
+//   },
+//   { key: "discount", label: "Discount", },
+//   { key: "amount", label: "Amount" }
+// ];
 
 const columns: TableColumn[] = [
-  { key: "bookingNo", label: "Book No.", },
+  { key: "bookingNo", label: "Book No." },
   { key: "date", label: "Created At", responsive: "md" },
   { key: "name", label: "Guest", responsive: "md" },
   {
     key: "paymentStatus",
     label: "Payment Status",
-    getClassName: (value) =>
-      value === "Paid"
-        ? "text-green-600 font-semibold"
-        : "text-red-500 font-semibold",
+    getClassName: (value) => {
+      switch (value) {
+        case "Paid":
+          return "text-green-600 font-semibold";
+        case "Partially Paid":
+          return "text-amber-600 font-semibold";
+        default:
+          return "text-red-500 font-semibold";
+      }
+    },
     responsive: "md"
   },
-  { key: "discount", label: "Discount", },
-  { key: "amount", label: "Amount" }
+  { key: "discount", label: "Discount", responsive: "lg" },
+  { key: "amount", label: "Total Amount" },
+  { key: "amountPaid", label: "Amount Paid", responsive: "md" },
+  {
+    key: "balance",
+    label: "Outstanding",
+    getClassName: (value) =>
+      Number(String(value).replace(/,/g, "")) > 0
+        ? "text-red-600 font-semibold"
+        : "text-green-600 font-semibold",
+  },
 ];
 
 const title = "Bookings";
@@ -41,8 +78,8 @@ const categories = ["Pending", "Paid"];
 
 const BookingPage = () => {
   const navigate = useNavigate();
-  // const { openModal, closeModal } = useModal();
-  // const { showToast } = useToast();
+  const { openModal, } = useModal();
+  const { showToast } = useToast();
 
   // const { handleApiConflict } = useHandleApiConflict({
   //   onReload: () => syncBooking(),
@@ -69,6 +106,8 @@ const BookingPage = () => {
     billNumber: ""
   });
 
+  const [user, setUser] = useState<User>({} as User)
+
   // const [selectedGuest, setSelectedGuest] = useState<Customer>({} as Customer);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
@@ -87,15 +126,151 @@ const BookingPage = () => {
     amountPaid: number;
   } | null>(null);
 
+
+  const syncBooking = useCallback(
+    async (date?: { start: string; end: string }, search?: string) => {
+      setLoading(true);
+
+      try {
+        const cache = await initAllStores();
+
+        const unsyncBookingData = await cache.getAllBy("bookings", {
+          isSynced: false,
+        });
+
+        const unsyncBookedRoomsData = await cache.getAllBy("bookedRooms", {
+          isSynced: false,
+        });
+
+        const { bookings } = await syncBillHistory(
+          {
+            bookings: unsyncBookingData,
+            bookedRooms: unsyncBookedRoomsData,
+          },
+          date,
+          search
+        );
+
+        if (!bookings) return;
+
+        const allTodayHistory = await Promise.all(
+          bookings.map(async (booking) => {
+            const bookedRooms: BookedRoom[] = await cache.getAllBy(
+              "bookedRooms",
+              { bookingId: booking.id }
+            );
+
+            const { totalAmount, totalDiscount } = bookedRooms.reduce(
+              (acc, room) => {
+                acc.totalAmount += Number(room.amount) || 0;
+                acc.totalDiscount += Number(room.discount) || 0;
+
+                return acc;
+              },
+              { totalAmount: 0, totalDiscount: 0 }
+            );
+
+            // Total amount after discount
+            const payableAmount = Math.max(
+              totalAmount - totalDiscount,
+              0
+            );
+
+            // Get cumulative amount paid
+            // const amountPaid =
+            //   Number(booking.amountPaid) ||
+            //   bookedRooms.reduce((total, room) => {
+            //     if (!room.isPaid) return total;
+
+            //     return (
+            //       total +
+            //       Math.max(
+            //         (Number(room.amount) || 0) -
+            //         (Number(room.discount) || 0),
+            //         0
+            //       )
+            //     );
+            //   }, 0);
+
+            const amountPaid =
+              booking.amountPaid !== undefined &&
+                booking.amountPaid !== null
+                ? Number(booking.amountPaid)
+                : bookedRooms.reduce((total, room) => {
+                  if (!room.isPaid) return total;
+
+                  return total + Math.max(
+                    (Number(room.amount) || 0) -
+                    (Number(room.discount) || 0),
+                    0
+                  );
+                }, 0);
+
+            // Calculate outstanding balance
+            const balance = Math.max(payableAmount - amountPaid, 0);
+
+            // Determine payment status
+            const paymentStatus =
+              balance <= 0
+                ? "Paid"
+                : amountPaid > 0
+                  ? "Partially Paid"
+                  : "Pending";
+
+            const isPaid = paymentStatus === "Paid";
+
+            return {
+              createdAt: booking.createdAt,
+              id: booking.id,
+              name: capitalizeWords(
+                booking.customer?.name ?? bookedRooms[0]?.guestName ?? ""
+              ),
+              bookingNo: padNumber(booking.bookingNo),
+              date: formatDateTime(booking.updatedAt),
+
+              paymentStatus,
+              isPaid,
+              duration: booking.duration,
+
+              discount: totalDiscount.toLocaleString(),
+              amount: payableAmount.toLocaleString(),
+              amountPaid: amountPaid.toLocaleString(),
+              balance: balance.toLocaleString(),
+            };
+          })
+        );
+
+        setBookings(allTodayHistory as any);
+        setLastSyncedAt(new Date());
+      } catch (err: any) {
+        console.log(err);
+      } finally {
+        setLoading(false);
+      }
+    },
+    []
+  );
+
+  const fetchUser = async () => {
+    try {
+      const data = await getUserHotel();
+
+      if (!data) return;
+
+      const { user } = data;
+      setUser(user);
+    } catch (error) {
+      console.error("Failed to fetch user:", error);
+    }
+  };
+  useEffect(() => {
+    syncBooking();
+    fetchUser();
+  }, []);
+
   // const [showGuestModal, setShowGuestModal] = useState(false);
   // const [access, setAccess] = useState({ forceDeleteBooking: false, updateBooking: false });
 
-  // const paymentStatus =
-  // amountPaid <= 0
-  //   ? "Pending"
-  //   : amountPaid >= totalAmount
-  //     ? "Paid"
-  //     : "Partially Paid";
 
   const openAdvancePayment = async (bookingId: string) => {
     try {
@@ -148,86 +323,72 @@ const BookingPage = () => {
     }
   };
 
-
-  const handleAdvancePayment = (payment: {
+  const handleAdvancePayment = async (payment: {
     amount: number;
-    paymentMethod: string;
-    reference?: string;
+    bookingId: string;
   }) => {
-    if (!selectedPaymentBooking) return;
+    if (!payment.bookingId) {
+      showToast("Invalid booking selected.", { type: "error" });
+      return;
+    }
 
-    const payload = {
-      bookingId: selectedPaymentBooking.id,
-      ...payment,
+    if (!payment.amount || payment.amount <= 0) {
+      showToast("Please enter a valid payment amount.", {
+        type: "error",
+      });
+      return;
+    }
+
+    const data = {
+      amountPaid: payment.amount,
     };
 
-    console.log("Advance payment payload:", payload);
+    console.log(data)
+    setShowAdvancePayment(false);
 
-    // TODO: Connect to your payment API.
+    return openModal(
+      "Record Advance Payment",
+      `Are you sure you want to record an advance payment of ₦${payment.amount.toLocaleString(
+        "en-NG",
+        {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        }
+      )} for this booking?`,
+      async () => {
+        setLoading(true);
+
+        try {
+          await sendRequest("PUT", `/bookings/${payment.bookingId}/update-booking`, data);
+
+          showToast("Advance payment recorded successfully.", {
+            type: "success",
+          });
+
+          setShowAdvancePayment(false);
+          setSelectedPaymentBooking(null);
+
+          // Refresh booking records to update payment status and balance.
+          await syncBooking();
+        } catch (err: any) {
+          console.error("Advance payment error:", err.response || err);
+
+          showToast(
+            err?.response?.data?.message ||
+            err?.message ||
+            "Failed to record advance payment. Please check your network connection and try again.",
+            { type: "error" }
+          );
+        } finally {
+          setLoading(false);
+          // setSubmitting(false);
+        }
+      },
+      true,
+      "Yes, Proceed",
+      "Cancel"
+    );
   };
-
-  const syncBooking = useCallback(async (date?: { start: string, end: string }, search?: string) => {
-    setLoading(true);
-    try {
-      const cache = await initAllStores();
-      let allTodayHistory = [];
-
-      const unsyncBookingData = await cache.getAllBy("bookings", { isSynced: false });
-      const unsyncBookedRoomsData = await cache.getAllBy("bookedRooms", { isSynced: false });
-
-      const { bookings } = await syncBillHistory({
-        bookings: unsyncBookingData, bookedRooms: unsyncBookedRoomsData,
-      }, date, search);
-
-
-      // const bookings = await cache.getAllBy("bookings");
-      if (!bookings) return;
-      allTodayHistory = await Promise.all(bookings.map(async (booking) => {
-
-        const bookedRooms = await cache.getAllBy("bookedRooms", { bookingId: booking.id });
-
-        const { totalAmount, totalDiscount } = bookedRooms?.reduce(
-          (acc, room: { amount?: number; discount?: number }) => {
-            acc.totalAmount += room.amount || 0;
-            acc.totalDiscount += room.discount || 0;
-            return acc;
-          },
-          { totalAmount: 0, totalDiscount: 0 }
-        ) || { totalAmount: 0, totalDiscount: 0 };
-
-        const isPaid = bookedRooms.every((bookedRoom: BookedRoom) => bookedRoom.isPaid);
-        return {
-          createdAt: booking.createdAt,
-          id: booking.id,
-          name: capitalizeWords(booking.customer?.name ?? ""),
-          bookingNo: padNumber(booking?.bookingNo),
-          date: formatDateTime(booking.updatedAt),
-          paymentStatus: isPaid ? "Paid" : "Pending",
-          isPaid, duration: booking.duration,
-          discount: totalDiscount.toLocaleString(),
-          amount: (totalAmount).toLocaleString(),
-        };
-      }));
-
-      setBookings(allTodayHistory as any);
-      //      // Update last sync timestamp
-      // const now = new Date().toISOString();
-      // await cache.updateManyBy("data", ["lastSyncTime"], {
-      //   bookings: now,
-      // });
-
-      setLastSyncedAt(new Date());
-    } catch (err: any) {
-      console.log(err);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    syncBooking();
-  }, []);
-
 
   const showBookingModal = async (bookingId: string) => {
     const cache = await initAllStores();
@@ -401,6 +562,7 @@ const BookingPage = () => {
       {selectedPaymentBooking && (
         <AdvancePaymentModal
           show={showAdvancePayment}
+          bookingId={selectedPaymentBooking.id}
           bookingNo={selectedPaymentBooking.bookingNo}
           guestName={selectedPaymentBooking.guestName}
           totalAmount={selectedPaymentBooking.totalAmount}
@@ -426,10 +588,16 @@ const BookingPage = () => {
                   label: "Rebook",
                   onClick: (b: BookingUi) => { navigate(`/rooms/book?bookingId=${b.id}`) },
                 },
-                {
-                  label: "Advance Payment",
-                  onClick: (b: BookingUi) => openAdvancePayment(b.id),
-                },
+                row.paymentStatus !== "Paid" &&
+                  (Number(String(row.amountPaid).replace(/,/g, "")) === 0 ||
+                    user?.role === "admin" || user?.role === "superAdmin")
+                  ? {
+                    label: "Advance Payment",
+                    onClick: (b: BookingUi) => {
+                      openAdvancePayment(b.id);
+                    },
+                  }
+                  : null,
                 // {
                 //   label: "Guest Detail",
                 //   onClick: (b: BookingUi) => guestDetail(b.id),
