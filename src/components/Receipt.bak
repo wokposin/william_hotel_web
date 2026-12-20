@@ -1,0 +1,236 @@
+import { PrintSettings, ReceiptData } from "../types/print-setting";
+import { initAllStores } from "../utils/cache";
+import { DEFAULT_PRINT_SETTINGS } from "../constants";
+import Hotel from "../models/Hotel";
+
+const fontSizeMap = { small: "text-sm", medium: "text-base", large: "text-lg" };
+
+// Ensures all text prints sharp black even when converted to PDF
+const printStyle = `
+@media print {
+  * {
+    color: #000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+`;
+export function ReceiptBody({ settings, sample }: { settings: PrintSettings; sample: ReceiptData }) {
+  const fontSizeClass = fontSizeMap[settings.fontSize];
+
+  // Format date/time nicely
+  const issuedAt =
+     new Date().toLocaleString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    });
+
+  return (
+    <>
+      <style>{printStyle}</style>
+      <div className={`p-4 ${fontSizeClass} w-full text-black`}>
+        {/* Logo + Hotel Name */}
+        {settings.showLogo ? (
+          <div className="flex flex-col items-center mb-2">
+            <img
+              src={settings.receiptLogoUrl}
+              alt="Business Logo"
+              className="h-10 object-contain mb-1"
+            />
+            <div className="font-bold text-center">{settings.displayName}</div>
+          </div>
+        ) : (
+          <div className="font-bold text-center mb-2">{settings.displayName}</div>
+        )}
+
+        {/* Address */}
+        {settings.includeAddress && (
+          <div className="text-center text-[11px] font-medium mb-2 leading-tight">
+            <div>{sample.address}</div>
+            <div className="flex justify-center flex-wrap gap-x-3">
+              {sample.phone && <span>📞 {sample.phone}</span>}
+              {sample.email && <span>✉️ {sample.email}</span>}
+              {sample.website && <span>🌐 {sample.website}</span>}
+            </div>
+          </div>
+        )}
+
+        {/* Guest Info + Date */}
+        <div className="mt-2 text-sm border-b border-gray-300 pb-1">
+          <div className="flex justify-between">
+            <div>Guest:</div>
+            <div>{sample.guest}</div>
+          </div>
+          <div className="flex justify-between text-[12px] text-gray-700 mt-1">
+            <div>Date:</div>
+            <div>{issuedAt}</div>
+          </div>
+        </div>
+
+        {/* Items */}
+        <div className="mt-3">
+          {sample.items.map((it, idx) => (
+            <div key={idx} className="flex justify-between text-sm">
+              <div>{it.desc}</div>
+              <div>₦{it.amount}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* VAT + Discount + Total */}
+        {/* {settings.showVat && sample.vat && (
+          <div className="mt-2 flex justify-between text-sm">
+            <div>VAT (7.5%)</div>
+            <div>{sample.vat}</div>
+          </div>
+        )} */}
+
+        {(sample.discount && sample.discount !== "0") && (
+          <div className="mt-1 flex justify-between text-sm">
+            <div>Discount</div>
+            <div>₦{sample.discount}</div>
+          </div>
+        )}
+
+        <div className="mt-2 flex justify-between font-semibold text-black border-t border-gray-400 pt-1">
+          <div>Total Paid</div>
+          <div>₦{sample.total}</div>
+        </div>
+
+        {/* Footer Info */}
+        <div className="mt-3 text-xs">
+          {sample.paymentMethod && <div>Payment Method: {sample.paymentMethod}</div>}
+          {sample.reference && <div>Reference: {sample.reference}</div>}
+          <div className="mt-1">
+            Issued By: {sample.issuedBy || "_______________"}
+          </div>
+        </div>
+
+        {/* Signature */}
+        {settings.showSignature && (
+          <div className="mt-6 text-xs text-center">
+            <div className="border-t border-gray-500 w-40 mx-auto mb-1"></div>
+            <div>Customer Signature</div>
+          </div>
+        )}
+
+        {/* Footer Note */}
+        {settings.showFooterNote && (
+          <div className="mt-4 text-center text-xs">{settings.footerNote}</div>
+        )}
+      </div>
+    </>
+  );
+}
+
+export function A4Preview({
+  settings,
+  sample,
+}: {
+  settings: PrintSettings;
+  sample: ReceiptData;
+}) {
+  const hasDuplicate = Boolean(settings.includeDuplicate);
+
+  return (
+    <div className="w-full p-0">
+      <div className="border border-gray-400 rounded-lg bg-white p-4" style={{ minHeight: 640 }}>
+        {settings.showCustomerCopyLabel && (
+          <div className="text-xs font-medium text-center mb-1">
+            {settings.customerCopyLabel}
+          </div>
+        )}
+        <ReceiptBody settings={settings} sample={sample} />
+
+        {hasDuplicate && (
+          <>
+            <div className="border-t border-dashed my-2" />
+            {settings.showBusinessCopyLabel && (
+              <div className="text-xs font-medium text-center mb-1">
+                {settings.businessCopyLabel}
+              </div>
+            )}
+            <ReceiptBody settings={settings} sample={sample} />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function ThermalPreview({
+  settings,
+  sample,
+}: {
+  settings: PrintSettings;
+  sample: ReceiptData;
+}) {
+  const px = settings.paperWidth === "58mm" ? 220 : 320;
+  const hasDuplicate = Boolean(settings.includeDuplicate);
+
+  return (
+    <div className="w-full p-0 flex justify-center">
+      <div
+        className="border border-gray-400 rounded-lg bg-white p-4 text-black"
+        style={{ width: px, minHeight: 400 }}
+      >
+        {settings.showCustomerCopyLabel && (
+          <div className="text-xs font-medium text-center mb-1">
+            {settings.customerCopyLabel}
+          </div>
+        )}
+        <ReceiptBody settings={settings} sample={sample} />
+
+        {hasDuplicate && (
+          <>
+            <div className="border-t border-dashed my-2" />
+            {settings.showBusinessCopyLabel && (
+              <div className="text-xs font-medium text-center mb-1">
+                {settings.businessCopyLabel}
+              </div>
+            )}
+            <ReceiptBody settings={settings} sample={sample} />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function getReceiptPreview({
+  settings,
+  sample,
+}: {
+  settings: PrintSettings;
+  sample: ReceiptData;
+}) {
+  switch (settings.printerType) {
+    case "A4":
+      return <A4Preview settings={settings} sample={sample} />;
+    case "THERMAL_58":
+      return <ThermalPreview settings={settings} sample={sample} />;
+    case "THERMAL_80":
+      return <ThermalPreview settings={settings} sample={sample} />;
+    default:
+      return <A4Preview settings={settings} sample={sample} />;
+  }
+}
+
+export async function getHotelReceipt(sample: ReceiptData) {
+  const cache = await initAllStores();
+  const hotel: Hotel | null = await cache.getBy("data", { id: "hotel" });
+  if (!hotel) return null;
+
+  const printSettings: PrintSettings = {
+    ...DEFAULT_PRINT_SETTINGS,
+    ...(hotel.print || {}),
+    receiptLogoUrl: hotel?.imagePath ?? "",
+  };
+
+
+  return getReceiptPreview({ settings: printSettings, sample });
+}

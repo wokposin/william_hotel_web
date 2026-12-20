@@ -1,0 +1,4 @@
+C:\Users\wisdo\workspace\william_hotel_web> $env:Path += ";C:\Program Files\MySQL\MySQL Server 8.0\bin"
+PS C:\Users\wisdo\workspace\william_hotel_web> mysql --version
+C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe  Ver 8.0.44 for Win64 on x86_64 (MySQL Community Server - GPL)
+PS C:\Users\wisdo\workspace\william_hotel_web> 
