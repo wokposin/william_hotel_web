@@ -192,20 +192,24 @@ const BookingPage = () => {
             //     );
             //   }, 0);
 
-            const amountPaid =
-              booking.amountPaid !== undefined &&
-                booking.amountPaid !== null
+            const isAllPaid = bookedRooms.every((bk) => bk.isPaid);
+
+            const amountPaid = isAllPaid
+              ? payableAmount
+              : booking.amountPaid !== undefined && booking.amountPaid !== null
                 ? Number(booking.amountPaid)
                 : bookedRooms.reduce((total, room) => {
                   if (!room.isPaid) return total;
-
-                  return total + Math.max(
-                    (Number(room.amount) || 0) -
-                    (Number(room.discount) || 0),
-                    0
+                  
+                  return (
+                    total +
+                    Math.max(
+                      (Number(room.amount) || 0) -
+                      (Number(room.discount) || 0),
+                      0
+                    )
                   );
                 }, 0);
-
             // Calculate outstanding balance
             const balance = Math.max(payableAmount - amountPaid, 0);
 

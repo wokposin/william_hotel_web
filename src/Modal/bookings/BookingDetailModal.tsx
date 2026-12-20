@@ -62,14 +62,25 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
     const [activeMenu, setActiveMenu] = useState<string | null>(null);
     const menuRefs = useRef<{ [key: string]: HTMLDivElement | null }>({});
     const [bookedRoomsUi, setBookedRoomsUi] = useState<BookedRoom[]>(bookedRooms);
+    // const [bookingCostSummary, setBookingCostSummary] = useState({
+    //     discount: booking.discount,
+    //     totalBeforeDiscount: booking.totalBeforeDiscount,
+    //     allPaid: bookedRooms.every((bookedRoom) => bookedRoom.isPaid),
+    //     totalPaid: bookedRooms
+    //         .filter((r: BookedRoom) => r.isPaid)
+    //         .reduce((sum, r) => sum + r.amount - r.discount, 0),
+    // });
+
     const [bookingCostSummary, setBookingCostSummary] = useState({
-        discount: booking.discount,
-        totalBeforeDiscount: booking.totalBeforeDiscount,
-        allPaid: bookedRooms.every((bookedRoom) => bookedRoom.isPaid),
-        totalPaid: bookedRooms
+    discount: booking.discount,
+    totalBeforeDiscount: booking.totalBeforeDiscount,
+    allPaid: bookedRooms.every((bookedRoom) => bookedRoom.isPaid),
+    totalPaid:
+        (Number(booking.amountPaid) || 0) +
+        bookedRooms
             .filter((r: BookedRoom) => r.isPaid)
             .reduce((sum, r) => sum + r.amount - r.discount, 0),
-    });
+});
 
     const [bookingBill, setBookingBill] = useState<BillData>({
         issuedBy: "",
@@ -178,35 +189,71 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
         return booking;
     }
 
+    // function calculateTotals(
+    //     bookings: { amount?: number; discount?: number; isPaid?: boolean }[] = []
+    // ) {
+    //     const { totalAmount, totalDiscount, totalPaid } = bookings.reduce(
+    //         (acc, room) => {
+    //             const amount = room.amount || 0;
+    //             const discount = room.discount || 0;
+
+    //             acc.totalAmount += amount;
+    //             acc.totalDiscount += discount;
+
+    //             if (room.isPaid) {
+    //                 acc.totalPaid += amount - discount;
+    //             }
+
+    //             return acc;
+    //         },
+    //         { totalAmount: 0, totalDiscount: 0, totalPaid: 0 }
+    //     );
+
+    //     const isAllPaid = bookings.length > 0 && bookings.every(b => b.isPaid);
+
+    //     return {
+    //         totalAmount,
+    //         totalDiscount,
+    //         totalPaid,
+    //         isAllPaid,
+    //     };
+    // }
+
     function calculateTotals(
-        bookings: { amount?: number; discount?: number; isPaid?: boolean }[] = []
-    ) {
-        const { totalAmount, totalDiscount, totalPaid } = bookings.reduce(
-            (acc, room) => {
-                const amount = room.amount || 0;
-                const discount = room.discount || 0;
+    bookings: { amount?: number; discount?: number; isPaid?: boolean }[] = [],
+    advancePayment: number = 0
+) {
+    const { totalAmount, totalDiscount, totalPaid } = bookings.reduce(
+        (acc, room) => {
+            const amount = room.amount || 0;
+            const discount = room.discount || 0;
 
-                acc.totalAmount += amount;
-                acc.totalDiscount += discount;
+            acc.totalAmount += amount;
+            acc.totalDiscount += discount;
 
-                if (room.isPaid) {
-                    acc.totalPaid += amount - discount;
-                }
+            if (room.isPaid) {
+                acc.totalPaid += amount - discount;
+            }
 
-                return acc;
-            },
-            { totalAmount: 0, totalDiscount: 0, totalPaid: 0 }
-        );
+            return acc;
+        },
+        {
+            totalAmount: 0,
+            totalDiscount: 0,
+            totalPaid: Number(advancePayment) || 0
+        }
+    );
 
-        const isAllPaid = bookings.length > 0 && bookings.every(b => b.isPaid);
+    const isAllPaid =
+        bookings.length > 0 && bookings.every(b => b.isPaid);
 
-        return {
-            totalAmount,
-            totalDiscount,
-            totalPaid,
-            isAllPaid,
-        };
-    }
+    return {
+        totalAmount,
+        totalDiscount,
+        totalPaid,
+        isAllPaid,
+    };
+}
 
     const validateAction = (
         // isPaid: boolean,
@@ -371,8 +418,9 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
 
                     // Retrieved updated bookings from cache.
                     const allBookings: BookedRoom[] | null = await cache.getAllBy("bookedRooms", { bookingId: booking.id });
-                    const { totalAmount, totalDiscount, totalPaid, isAllPaid } = calculateTotals(allBookings);
-
+                    // const { totalAmount, totalDiscount, totalPaid, isAllPaid } = calculateTotals(allBookings);
+const { totalAmount, totalDiscount, totalPaid, isAllPaid } =
+    calculateTotals(allBookings, Number(booking.amountPaid) || 0);
                     setBookings((prevBookings) =>
                         prevBookings.map((b: BookingUi) =>
                             b.id === book.bookingId
@@ -517,8 +565,9 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
 
                     // Retrieved updated bookings from cache.
                     const allBookings: BookedRoom[] | null = await cache.getAllBy("bookedRooms", { bookingId: booking.id });
-                    const { totalAmount, totalDiscount, totalPaid, isAllPaid } = calculateTotals(allBookings);
-
+                    // const { totalAmount, totalDiscount, totalPaid, isAllPaid } = calculateTotals(allBookings);
+const { totalAmount, totalDiscount, totalPaid, isAllPaid } =
+    calculateTotals(allBookings, Number(booking.amountPaid) || 0);
                     setBookings((prevBookings) =>
                         prevBookings.map((b: BookingUi) =>
                             b.id === booking.id
@@ -683,7 +732,9 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
                     const allBookings: BookedRoom[] | null = await cache
                         .getAllBy("bookedRooms", { bookingId: booking.id });
 
-                    const { totalAmount, totalDiscount, totalPaid, isAllPaid } = calculateTotals(allBookings);
+                    // const { totalAmount, totalDiscount, totalPaid, isAllPaid } = calculateTotals(allBookings);
+                    const { totalAmount, totalDiscount, totalPaid, isAllPaid } =
+    calculateTotals(allBookings, Number(booking.amountPaid) || 0);
                     setBookings((prevBookings) =>
                         prevBookings.map((b: BookingUi) =>
                             b.id === booking.id
@@ -773,11 +824,12 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
 
                     await cache.updateManyBy("rooms", [book.roomId], { isOccupied: false });
 
-                    const {
-                        totalAmount, totalDiscount,
-                        totalPaid, isAllPaid
-                    } = calculateTotals(allBookings);
-
+                    // const {
+                    //     totalAmount, totalDiscount,
+                    //     totalPaid, isAllPaid
+                    // } = calculateTotals(allBookings);
+const { totalAmount, totalDiscount, totalPaid, isAllPaid } =
+    calculateTotals(allBookings, Number(booking.amountPaid) || 0);
                     setBookings((prevBookings) =>
                         prevBookings.map((b: BookingUi) => ({
                             ...b,
@@ -1334,7 +1386,7 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
                     </div>
 
                     {/* Financial Summary */}
-                    <div className="px-6 py-4 border-b text-sm text-gray-700 space-y-1">
+                    {/* <div className="px-6 py-4 border-b text-sm text-gray-700 space-y-1">
                         <h3 className="font-medium mb-2">💰 Financial Summary</h3>
                         {((bookingCostSummary?.discount ?? 0) > 0) && <p>
                             • Gross Amount: ₦{bookingCostSummary.totalBeforeDiscount.toLocaleString()}
@@ -1357,17 +1409,50 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
                                 ).toLocaleString()}
                             </p>
                         }
+                    </div> */}
 
-                        {/* <p>• Total Paid: ₦{(totalPaid < 1 ? 0 : totalPaid).toLocaleString()}</p> */}
-                        {/* <p className="text-red-600 text-red-600">
-                            • Balance: ₦{(
-                                booking.totalBeforeDiscount
-                                - (totalPaid < 1 ? 0 : totalPaid)
-                                - (booking.discount ?? 0)
-                            ).toLocaleString()}</p> */}
-                    </div>
+                    <div className="px-6 py-4 border-b text-sm text-gray-700 space-y-2">
+    <h3 className="font-medium mb-2">💰 Financial Summary</h3>
 
-                    {/* Bill Status Badge */}
+    <p>
+        • Gross Amount: ₦
+        {bookingCostSummary.totalBeforeDiscount.toLocaleString()}
+    </p>
+
+    {(bookingCostSummary.discount ?? 0) > 0 && (
+        <p className="text-red-500">
+            • Discount: ₦
+            {(bookingCostSummary.discount ?? 0).toLocaleString()}
+        </p>
+    )}
+
+    {(Number(booking.amountPaid) || 0) > 0 && (
+        <p className="text-blue-600">
+            • Advance Payment: ₦
+            {Number(booking.amountPaid).toLocaleString()}
+        </p>
+    )}
+
+    {bookingCostSummary.totalPaid > 0 && (
+        <p className="text-green-600">
+            • Total Paid: ₦
+            {bookingCostSummary.totalPaid.toLocaleString()}
+        </p>
+    )}
+
+    {!bookingCostSummary.allPaid && (
+        <p className="font-semibold">
+            • Outstanding Balance: ₦
+            {Math.max(
+                bookingCostSummary.totalBeforeDiscount -
+               ( bookingCostSummary?.discount ?? 0) -
+                bookingCostSummary.totalPaid,
+                0
+            ).toLocaleString()}
+        </p>
+    )}
+</div>
+
                     <div className="px-6 py-3 flex justify-center">
                         {bookingCostSummary.allPaid ? (
                             <span className="px-4 py-2 text-sm font-semibold bg-green-100 text-green-700 rounded-full border border-green-300">
