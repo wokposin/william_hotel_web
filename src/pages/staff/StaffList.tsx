@@ -373,6 +373,8 @@ export default function UserPage() {
     }
   }
 
+  console.log({loans, leaves})
+
   const handleStaffRequestAction = async (
     type: RequestType,
     requestId: string,
