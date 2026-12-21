@@ -2,11 +2,6 @@ import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useModal } from "../../context/ConfirmModalContext";
 import type User from "../../models/User";
-import {
-  requestTableColumn, synchroniseStaffs,
-  fetchAndSetRequests, filterStaffsByRole,
-  getUserHotel, initPayroll, payRollColumns,
-} from "../../utils/user-helper";
 import RBACModal from "../../Modal/staff/RBACModal";
 import {
   FaShareAlt, FaPrint,
@@ -27,6 +22,11 @@ import {
   MdArrowDropDown,
   MdPersonAdd,
 } from "react-icons/md";
+import {
+  requestTableColumn, synchroniseStaffs,
+  fetchAndSetRequests, filterStaffsByRole,
+  getUserHotel, initPayroll, payRollColumns,
+} from "../../utils/user-helper";
 import { initAllStores } from "../../utils/cache";
 import { sendRequest, useHandleApiConflict } from "../../utils/api";
 import FullPageSpinner from "../../components/FullPageSpinner";
@@ -38,14 +38,12 @@ import { capitalizeFirst } from "../../utils/string";
 import Loan from "../../models/Loan";
 import { formatDate } from "../../utils/date";
 import Leave from "../../models/Leave";
-import { PAGINATION_PAGE_NUMBER } from "../../constants";
+import { COMPANY_NAME, PAGINATION_PAGE_NUMBER } from "../../constants";
 import RequestDetailsModal from "../../Modal/staff/RequestDetailsModal";
 import { checkAccess, computeStaffRequestActionAccess } from "../../utils/access";
 import { DashboardHeader } from "../../components/DashboardHeader";
 import PayrollModal, { printPayroll } from "../../Modal/accounting/PayrollModal";
 import Payroll from "../../models/Payroll";
-// import Payslip from "../PaySlip";
-import Hotel from "../../models/Hotel";
 import Payslip from "../../Modal/accounting/PaySlip";
 
 type Day =
@@ -129,7 +127,6 @@ export default function UserPage() {
   const [earnings, setEarnings] = useState<PayRoll[]>([] as PayRoll[]);
   const [deductions, setDeductions] = useState<PayRoll[]>([] as PayRoll[]);
 
-  const [hotel, setHotel] = useState<Hotel>({} as Hotel);
   const [user, setUser] = useState<User>({} as User);
 
   // Roster Modal
@@ -180,15 +177,14 @@ export default function UserPage() {
   }, [])
 
   useEffect(() => {
-    const fetchHotel = async () => {
+    const getCurrentUser = async () => {
       const data = await getUserHotel();
       if (data) {
-        const { hotel, user } = data;
-        setHotel(hotel);
+        const { user } = data;
         setUser(user);
       }
     };
-    fetchHotel();
+    getCurrentUser();
   }, [])
 
   const fetchStaffs = async () => {
@@ -269,6 +265,7 @@ export default function UserPage() {
     }
   }
 
+
   const deleteUser = (staff: User) => {
     return openModal(
       "Confirm Account Removal",
@@ -307,6 +304,7 @@ export default function UserPage() {
     );
   };
 
+
   async function upserPermission(staffId: string, permissions: any) {
     setLoading(true);
     try {
@@ -338,6 +336,7 @@ export default function UserPage() {
     }
   }
 
+
   const upsertRoster = async () => {
     setLoading(true);
     try {
@@ -352,6 +351,7 @@ export default function UserPage() {
       setLoading(false);
     }
   };
+
 
   const fetchRequests = async (requestType: RequestType) => {
     setLoading(true);
@@ -373,19 +373,117 @@ export default function UserPage() {
     }
   }
 
-  console.log({loans, leaves})
+
+  const isApprovedByCurrentUser = (approvals: Approval[]) => {
+    const isShow = approvals.find(
+      app => app.status === "pending" &&
+        app?.approveBy?.id === user.id
+    );
+    return !!isShow;
+  }
 
   const handleStaffRequestAction = async (
     type: RequestType,
     requestId: string,
-    action: "approve" | "reject" | "delete"
+    action: "approve" | "reject" | "delete",
+    requester?: { role?: string, portfolio?: string },
+    approvals?: Approval[]
   ) => {
+
+    const hr = "human resources manager";
+    const finance = "finance";
+
+    const userRole = user?.portfolio?.toLocaleLowerCase();
+
+    const isApproveLeave = (
+      [hr, "manager", "ceo"].includes(userRole)
+    );
+
+    const isAllowDelete = ["ceo"].includes(userRole);
+
+    const isApproveLoan = (
+      [hr, "manager", "ceo", finance].includes(userRole)
+    );
+
+    if (!isApproveLeave && type === "leave") {
+      const isAccess = checkAccess(
+        "leaveActionAccess",
+        { leaeActionAccess: isApproveLeave },
+        openModal, closeModal
+      );
+      if (!isAccess) return;
+    } else if (!isApproveLoan && type === "leave") {
+      const isAccess = checkAccess(
+        "loanActionAccess",
+        { loanActionAccess: isApproveLoan },
+        openModal, closeModal
+      );
+      if (!isAccess) return;
+    } else if (!isAllowDelete && action === "delete") {
+      const isAccess = checkAccess(
+        "deleteStaffRequest",
+        { loanActionAccess: isApproveLoan },
+        openModal, closeModal
+      );
+      if (!isAccess) return;
+    }
+
+    // Check who can approved
+    const isApprovedByAdmin = (approvals: Approval[], portfolio: string) => {
+      const approvedBy = approvals.find(
+        app => app.status !== "pending" &&
+          app?.approveBy?.portfolio?.toLocaleLowerCase()?.trim()
+          === portfolio?.toLocaleLowerCase()
+      );
+      return !!approvedBy;
+    }
+
+    const pendingApprovalAlert = (portfolio: string) => {
+      alert(
+        "This request has not been approved" +
+        ` by the ${portfolio} or has been rejected.`
+      );
+    }
+
+    const currentUserPortfolio = user?.portfolio?.toLocaleLowerCase();
+
+    if (
+      requester?.role === "admin" &&
+      currentUserPortfolio !== "ceo" &&
+      !isApprovedByAdmin(approvals ?? [], "ceo")
+    ) {
+      return pendingApprovalAlert("CEO");
+    }
+
+    if (type === "leave") {
+
+      if (
+        !isApprovedByAdmin(approvals ?? [], hr)
+        && currentUserPortfolio === "manager"
+      ) {
+        return pendingApprovalAlert(hr);
+      }
+    } else if (type === "loan") {
+      if (
+        currentUserPortfolio === finance &&
+        !isApprovedByAdmin(approvals ?? [], "manager")
+      ) {
+        return pendingApprovalAlert("Manager");
+      } else if (
+        !isApprovedByAdmin(approvals ?? [], finance) &&
+         currentUserPortfolio === hr
+      ) {
+        return pendingApprovalAlert("Accountant");
+      }
+    }
+
     // const user = await getUserHotel();
     function updateRequestStatus<T extends { id: string; status?: string }>(
       updater: React.Dispatch<React.SetStateAction<T[]>>,
       requestId: string,
       action: "approve" | "reject" | "delete"
     ) {
+
       if (action === "delete") {
         // Remove from UI list
         updater((prev) => prev.filter((req) => req.id !== requestId));
@@ -395,12 +493,7 @@ export default function UserPage() {
             req.id === requestId
               ? {
                 ...req, decisionDate: formatDate(new Date()),
-                status: `${capitalizeFirst(formatStatus(action))}`,
-                decidedBy: {
-                  firstName: user.firstName,
-                  lastName: user.lastName,
-                  portfolio: user.portfolio
-                },
+                // status: `${capitalizeFirst(formatStatus(action))}`,
               }
               : req
           )
@@ -408,12 +501,12 @@ export default function UserPage() {
       }
     }
 
-    function formatStatus(action: string) {
-      if (action === "reject") return "rejected";
-      if (action === "approve") return "approved";
-      if (action === "delete") return "deleted";
-      return action;
-    }
+    // function formatStatus(action: string) {
+    //   if (action === "reject") return "rejected";
+    //   if (action === "approve") return "approved";
+    //   if (action === "delete") return "deleted";
+    //   return action;
+    // }
 
     const actionLabel = capitalizeFirst(action);
     const typeLabel = capitalizeFirst(type);
@@ -424,9 +517,8 @@ export default function UserPage() {
       async () => {
         setLoading(true);
         try {
-          // const cache = await initAllStores();
-
           // Send action to backend
+
           if (action === "delete") {
             await sendRequest("DELETE", `/requests/${type}/${requestId}/delete`);
           } else {
@@ -497,6 +589,7 @@ export default function UserPage() {
     );
   };
 
+
   const getPayrolls = async (month: string) => {
 
     setLoading(true);
@@ -547,7 +640,6 @@ export default function UserPage() {
   }
 
   const sharePayslip = async () => {
-
     return openModal(
       "Confirm Bulk Payslip Distribution",
       "You’re about to distribute payslips to multiple staff members at once. "
@@ -572,6 +664,7 @@ export default function UserPage() {
       }, true, "Yes, Share", "Cancel"
     );
   };
+
 
   const deletePayroll = async (payrollId: string) => {
     return openModal(
@@ -648,8 +741,8 @@ export default function UserPage() {
           employee={selectedStaff}
           createdAt={payrolls[0]?.createdAt}
           company={{
-            name: hotel.name,
-            logo: hotel?.imagePath ?? ""
+            name: COMPANY_NAME,
+            logo: ""
           }}
           earnings={earnings}
           deductions={deductions}
@@ -922,7 +1015,7 @@ export default function UserPage() {
                 <button
                   onClick={() =>
                     printPayroll({
-                      hotelName: hotel.name,
+                      hotelName: COMPANY_NAME,
                       dateStr: month,
                       payrolls: payrolls,
                     })
@@ -1042,7 +1135,7 @@ export default function UserPage() {
                     },
                   },
 
-                  row?.status?.toLocaleLowerCase() === "pending" && {
+                  isApprovedByCurrentUser(row.approvals ?? []) && {
                     label: "Approve Loan",
                     color: "text-green-600",
                     onClick: (loan: Loan) => {
@@ -1050,10 +1143,15 @@ export default function UserPage() {
                         "loanActionAccess", access, openModal, closeModal
                       );
                       if (!isAccess) return;
-                      handleStaffRequestAction("loan", loan.id, "approve");
+                      handleStaffRequestAction(
+                        "loan", loan.id, "approve",
+                        {
+                          role: loan.staffRole,
+                          portfolio: loan.staffPortfolio
+                        }, loan.approvals);
                     },
                   },
-                  row?.status?.toLocaleLowerCase() === "pending" && {
+                  isApprovedByCurrentUser(row.approvals ?? []) && {
                     label: "Reject Loan",
                     color: "text-orange-500",
                     onClick: (loan: Loan) => {
@@ -1061,14 +1159,22 @@ export default function UserPage() {
                         "loanActionAccess", access, openModal, closeModal
                       );
                       if (!isAccess) return;
-                      handleStaffRequestAction("loan", loan.id, "reject");
+                      handleStaffRequestAction("loan", loan.id, "reject",
+                        {
+                          role: loan.staffRole,
+                          portfolio: loan.staffPortfolio
+                        }, loan.approvals);
                     },
                   },
                   {
                     label: "Delete",
                     color: "text-red-600",
                     onClick: (loan: Loan) => {
-                      handleStaffRequestAction("loan", loan.id, "delete");
+                      handleStaffRequestAction(
+                        "loan", loan.id, "delete", {
+                        role: loan.staffRole,
+                        portfolio: loan.staffPortfolio
+                      }, loan.approvals);
                     },
                   },
                 ].filter(Boolean) as MenuOption[]}
@@ -1100,7 +1206,7 @@ export default function UserPage() {
                     },
                   },
 
-                  row?.status?.toLocaleLowerCase() === "pending" && {
+                  isApprovedByCurrentUser(row.approvals ?? []) && {
                     label: "Approve Leave",
                     color: "text-green-600",
                     onClick: (leave: Leave) => {
@@ -1108,10 +1214,13 @@ export default function UserPage() {
                         "leaveActionAccess", access, openModal, closeModal
                       );
                       if (!isAccess) return;
-                      handleStaffRequestAction("leave", leave.id, "approve");
+                      handleStaffRequestAction("leave", leave.id, "approve", {
+                        role: leave.staffRole,
+                        portfolio: leave.staffPortfolio
+                      }, leave.approvals);
                     },
                   },
-                  row?.status?.toLocaleLowerCase() === "pending" && {
+                  isApprovedByCurrentUser(row.approvals ?? []) && {
                     label: "Reject Leave",
                     color: "text-orange-500",
                     onClick: (leave: Leave) => {
@@ -1119,7 +1228,10 @@ export default function UserPage() {
                         "leaveActionAccess", access, openModal, closeModal
                       );
                       if (!isAccess) return;
-                      handleStaffRequestAction("leave", leave.id, "reject");
+                      handleStaffRequestAction("leave", leave.id, "reject", {
+                        role: leave.staffRole,
+                        portfolio: leave.staffPortfolio
+                      }, leave.approvals);
                     },
                   },
                   {
@@ -1175,9 +1287,9 @@ export default function UserPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {(filteredStaffs() ?? []).map((staff: any) => (
-               
-               
-               <div
+
+
+                <div
                   key={staff.id}
                   className="bg-white shadow rounded-lg p-4 flex flex-col hover:shadow-lg transition-shadow duration-300"
                 >
@@ -1187,9 +1299,9 @@ export default function UserPage() {
                         {staff.firstName.charAt(0)}
                       </div>
                       <div>
-                        <h2 className="font-semibold">{staff.firstName + " " + staff.lastName}</h2>
+                        <h2 className="font-semibold capitalize">{staff.firstName + " " + staff.lastName}</h2>
                         <p className="text-sm text-gray-500 capitalize">{staff.staffId}</p>
-                        <p className="text-xs text-gray-400">{staff.portfolio}</p>
+                        <p className="text-xs text-gray-400 capitalize">{staff.portfolio}</p>
                       </div>
                     </div>
 
@@ -1204,67 +1316,67 @@ export default function UserPage() {
                     {openMenuId === staff.id && (
                       <div className="absolute right-0 top-8 w-56 bg-white border rounded-xl shadow-lg animate-fadeIn z-30 overflow-hidden">
                         {!staff.isDelete && <>
-                        {/* Edit Staff */}
-                        <button
-                          className="flex items-center w-full text-left px-4 py-2 hover:bg-gray-100 transition-all gap-3"
-                          onClick={() => navigate(`/staffs/update?staffId=${staff.id}`)}
-                        >
-                          <span className="text-blue-600 text-lg">{MdEdit({})}</span>
-                          <span>Edit Staff</span>
-                        </button>
+                          {/* Edit Staff */}
+                          <button
+                            className="flex items-center w-full text-left px-4 py-2 hover:bg-gray-100 transition-all gap-3"
+                            onClick={() => navigate(`/staffs/update?staffId=${staff.id}`)}
+                          >
+                            <span className="text-blue-600 text-lg">{MdEdit({})}</span>
+                            <span>Edit Staff</span>
+                          </button>
 
-                        {/* Assign Permissions */}
-                        <button
-                          className="flex items-center w-full text-left px-4 py-2 hover:bg-gray-100 transition-all gap-3"
-                          onClick={() => {
-                            setSelectedStaff(staff);
-                            setShowRBACModal(true);
-                            setOpenMenuId(null);
-                          }}
-                        >
-                          <span className="text-indigo-600 text-lg">{MdLockPerson({})}</span>
-                          <span>Assign Permissions</span>
-                        </button>
+                          {/* Assign Permissions */}
+                          <button
+                            className="flex items-center w-full text-left px-4 py-2 hover:bg-gray-100 transition-all gap-3"
+                            onClick={() => {
+                              setSelectedStaff(staff);
+                              setShowRBACModal(true);
+                              setOpenMenuId(null);
+                            }}
+                          >
+                            <span className="text-indigo-600 text-lg">{MdLockPerson({})}</span>
+                            <span>Assign Permissions</span>
+                          </button>
 
-                        {/* Manage Roster */}
-                        <button
-                          className="flex items-center w-full text-left px-4 py-2 hover:bg-gray-100 transition-all gap-3"
-                          onClick={() => {
-                            setSelectedStaff(staff);
-                            const fetchRoster = async () => {
-                              try {
-                                const data = await sendRequest("GET", `/users/${staff.id}/roster`);
+                          {/* Manage Roster */}
+                          <button
+                            className="flex items-center w-full text-left px-4 py-2 hover:bg-gray-100 transition-all gap-3"
+                            onClick={() => {
+                              setSelectedStaff(staff);
+                              const fetchRoster = async () => {
+                                try {
+                                  const data = await sendRequest("GET", `/users/${staff.id}/roster`);
 
-                                setRosterSchedule(data.schedule);
-                              } catch (err) {
-                                showToast("Failed to load roster. Try again.", { type: "error" });
-                              }
-                            };
-                            fetchRoster();
-                            setShowRosterModal(true);
-                            setOpenMenuId(null);
-                          }}
-                        >
-                          <span className="text-teal-600 text-lg">{MdCalendarToday({})}</span>
-                          <span>Manage Roster</span>
-                        </button>
+                                  setRosterSchedule(data.schedule);
+                                } catch (err) {
+                                  showToast("Failed to load roster. Try again.", { type: "error" });
+                                }
+                              };
+                              fetchRoster();
+                              setShowRosterModal(true);
+                              setOpenMenuId(null);
+                            }}
+                          >
+                            <span className="text-teal-600 text-lg">{MdCalendarToday({})}</span>
+                            <span>Manage Roster</span>
+                          </button>
 
-                        {/* Manage Payroll */}
-                        <button
-                          className="flex items-center w-full text-left px-4 py-2 hover:bg-gray-100 transition-all gap-3"
-                          onClick={() => {
-                            setSelectedStaff(staff);
-                            setShowPayrollModal(true);
-                            setOpenMenuId(null);
-                          }}
-                        >
+                          {/* Manage Payroll */}
+                          <button
+                            className="flex items-center w-full text-left px-4 py-2 hover:bg-gray-100 transition-all gap-3"
+                            onClick={() => {
+                              setSelectedStaff(staff);
+                              setShowPayrollModal(true);
+                              setOpenMenuId(null);
+                            }}
+                          >
 
-                          <span className="text-amber-600 text-lg">{MdOutlinePayments({})}</span>
-                          <span>Manage Payroll</span>
-                        </button>
+                            <span className="text-amber-600 text-lg">{MdOutlinePayments({})}</span>
+                            <span>Manage Payroll</span>
+                          </button>
 
-                        {/* Send Message */}
-                        {/* <button
+                          {/* Send Message */}
+                          {/* <button
                           className="flex items-center w-full text-left px-4 py-2 hover:bg-gray-100 transition-all gap-3"
                           onClick={() =>
                             openModal(
@@ -1280,7 +1392,7 @@ export default function UserPage() {
                           <span>Send Message</span>
                         </button> */}
                         </>}
-                        
+
                         {/* Activate/Deactivate */}
                         <button
                           className={`flex items-center w-full text-left px-4 py-2 hover:bg-gray-100 transition-all gap-3 ${staff.isDelete ? "text-green-600" : "text-red-600"
