@@ -64,9 +64,9 @@ export async function filterStaffsByRole(
         return !staff.isDelete === isCurrentStaff; // show all except superAdmin
       }
 
-      // if (currentUserRole === "admin") {
-      //   return !staff.isDelete === isCurrentStaff && staff.role === "staff" ; // hide admins
-      // }
+      if (currentUserRole === "admin") {
+        return !staff.isDelete === isCurrentStaff; // hide admins
+      }
 
       // default: only staff
       return !staff.isDelete === isCurrentStaff;
@@ -158,35 +158,36 @@ export const requestTableColumn = (
   type: RequestType, showName: boolean
 ): any[] => {
   // Status column shared by both types
-  const statusColumn: TableColumn = {
-    key: "status",
-    label: "Status",
-    getClassName: (value: string) => {
-      const status = value.toLowerCase();
-      return status === "pending"
-        ? "text-yellow-600 font-semibold"
-        : status === "approved"
-          ? "text-green-600 font-semibold"
-          : "text-red-600 font-semibold";
-    },
-  };
+  // const statusColumn: TableColumn = {
+  //   key: "status",
+  //   label: "Status",
+  //   getClassName: (value: string) => {
+  //     const status = value.toLowerCase();
+  //     return status === "pending"
+  //       ? "text-yellow-600 font-semibold"
+  //       : status === "approved"
+  //         ? "text-green-600 font-semibold"
+  //         : "text-red-600 font-semibold";
+  //   },
+  // };
 
   // Common columns for both types
   const commonColumns: TableColumn[] = [
-    { key: "createdAt", label: "Application Date", responsive: "md" },
-    { key: "decisionDate", label: "Decision Date", responsive: "md" },
+
+    // { key: "decisionDate", label: "Decision Date", responsive: "md" },
   ];
 
   // Type-specific columns
   const typeColumns: TableColumn[] =
     type === "loan"
       ? [
-        { key: "amount", label: "Amount", responsive: "md",  },
-        { key: "month", label: "Term", responsive: "md", },
-
+        { key: "amount", label: "Amount", },
+        { key: "startMonth", label: "Start Month", },
+        { key: "endMonth", label: "End Month", },
       ]
       : [
-        { key: "start", label: "Start Date", responsive: "md",  },
+        { key: "createdAt", label: "Application Date", responsive: "md" },
+        { key: "start", label: "Start Date", responsive: "md", },
         { key: "end", label: "End Date", responsive: "md", },
       ];
 
@@ -194,13 +195,18 @@ export const requestTableColumn = (
   return [
     ...(showName ? [
       //  { key: "staffId", label: "Staff Id", responsive: "md"  },
-      { key: "staffName", label: "Staff Name", },
+      {
+        key: "staffName",
+        label: "Staff Name",
+        getClassName: () => "capitalize"
+      },
     ] : []),
-    ...typeColumns, ...commonColumns, ...[statusColumn,]
+    ...typeColumns,
+    ...commonColumns,
+    //  ...[statusColumn,]
   ];
 };
 
-// type RequestData = ;
 
 export async function fetchAndSetRequests<T extends Loan | Leave>(
   endpoint: string,
@@ -209,28 +215,36 @@ export async function fetchAndSetRequests<T extends Loan | Leave>(
 ) {
   try {
     const res = await sendRequest("GET", endpoint);
+    // console.log(res)
 
     const mappedData = (res as T[]).map((item: any) => ({
       id: item.id,
       createdAt: formatDate(item.createdAt),
+      updatedAt: formatDate(item.udatedAt),
       decisionDate: item.decisionDate
         ? formatDate(item.decisionDate)
         : "Pending Review",
       staffName: `${item?.user?.firstName || ""} ${item?.user?.lastName || ""}`.trim(),
       staffId: item?.user?.staffId,
-      decidedBy: item.decidedBy,
+      staffRole: item?.user?.role,
+      staffPortfolio: item?.user?.portfolio,
       ...(type === "loan"
         ? {
           amount: `${item.amount.toLocaleString()}`,
           month: item.month,
+          startMonth: formatDate(item.startMonth),
+          endMonth: formatDate(item.endMonth),
+          monthlyDeduction: item. monthlyDeduction,
           reason: item.reason,
           status: capitalizeFirst(item.status),
+          approvals: item.loanApprovals
         }
         : {
           start: formatDate(item.start),
           end: formatDate(item.end),
           reason: item.reason,
           status: capitalizeFirst(item.status),
+          approvals: item.leaveApprovals
         }),
     }));
 
@@ -278,22 +292,22 @@ export const payRollColumns = (pages: "profile" | "staff") => {
       label: "Employee Name",
       getClassName: () => "capitalize",
     },
-        {
-      key: "createdAt",
-      label: "Payment Date",
-      responsive: "lg",
-    },
+      {
+        key: "createdAt",
+        label: "Payment Date",
+        responsive: "lg",
+      },
       {
         key: "position",
         label: "Position",
         responsive: "lg",
         getClassName: () => "capitalize",
       },
-        {
-      key: "accountNo",
-      label: "Account No.",
-      responsive: "lg",
-    });
+      {
+        key: "accountNo",
+        label: "Account No.",
+        responsive: "lg",
+      });
   }
 
   columns.push(
@@ -325,17 +339,17 @@ export const payRollColumns = (pages: "profile" | "staff") => {
 };
 
 
-    export const totalErnings = (user: User) => {
+export const totalErnings = (user: User) => {
 
-        const earnings = Object.entries(user?.payroll?.earnings ?? {});
+  const earnings = Object.entries(user?.payroll?.earnings ?? {});
 
-        const total = earnings.reduce(
-            (sum: number, p: any) => sum + p[1], 0
-        );
+  const total = earnings.reduce(
+    (sum: number, p: any) => sum + p[1], 0
+  );
 
-        const basicSalary = user.salary ?? 0;
-        return total +(earnings.length ? 0 : basicSalary);
-    }
+  const basicSalary = user.salary ?? 0;
+  return total + (earnings.length ? 0 : basicSalary);
+}
 
 export const terminal = () => {
   return localStorage.getItem("terminal") ?? "";

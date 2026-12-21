@@ -45,6 +45,7 @@ import { DashboardHeader } from "../../components/DashboardHeader";
 import PayrollModal, { printPayroll } from "../../Modal/accounting/PayrollModal";
 import Payroll from "../../models/Payroll";
 import Payslip from "../../Modal/accounting/PaySlip";
+import Approval from "../../models/Approval";
 
 type Day =
   | "monday"

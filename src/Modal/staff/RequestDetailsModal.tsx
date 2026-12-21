@@ -1,7 +1,10 @@
-import React from "react";
+import React, { useState } from "react";
 import { FaTimes } from "react-icons/fa";
 import Loan from "../../models/Loan";
 import Leave from "../../models/Leave";
+import { capitalizeFirst } from "../../utils/string";
+import { formatDate } from "../../utils/date";
+import { splitMoney } from "../../utils/bill";
 
 interface RequestDetailsModalProps {
     show: boolean;
@@ -10,6 +13,13 @@ interface RequestDetailsModalProps {
     data: Loan | Leave;
 }
 
+
+interface ApprovalStep {
+    title: string;
+    status: "approved" | "pending" | "rejected";
+    approver?: string;
+    date?: string;
+}
 const RequestDetailsModal: React.FC<RequestDetailsModalProps> = ({
     show,
     onClose,
@@ -18,25 +28,18 @@ const RequestDetailsModal: React.FC<RequestDetailsModalProps> = ({
 }) => {
     if (!show) return null;
 
-    const staffName = data.staffName || "";
+    const { staffName, approvals } = data;
 
-    let decidedByName = "";
-    let decidedByPortfolio = "";
-
-    if (data?.decidedBy) {
-        decidedByName = (
-            data?.decidedBy?.firstName + " "
-            + data?.decidedBy?.lastName
-        );
-
-        decidedByPortfolio = data?.decidedBy?.portfolio;
-    }
-
-    const statusColor = {
-        Pending: "bg-yellow-200 text-yellow-800",
-        Approved: "bg-green-200 text-green-800",
-        Rejected: "bg-red-200 text-red-800",
-    } as const;
+    const approvers = approvals?.map(app => ({
+        title:
+            capitalizeFirst(app?.approveBy?.portfolio),
+        status: app?.status,
+        approver: (
+            app?.approveBy?.firstName +
+            " " + app?.approveBy?.lastName
+        ),
+        date: formatDate(app?.updatedAt)
+    }));
 
     return (
         <div className="fixed inset-0 bg-black/50 flex justify-center items-center z-50">
@@ -56,60 +59,86 @@ const RequestDetailsModal: React.FC<RequestDetailsModalProps> = ({
                     </button>
                 </div>
 
-                {/* Main Fields */}
-                <div className="space-y-2">
-                    {<DetailItem label="Staff ID" value={data?.staffId ?? ""} />}
-                    {staffName && <DetailItem label="Staff Name" value={staffName} />}
-                    {type === "loan" ? (
-                        <>
-                            <DetailItem label="Loan Amount" value={`₦${(data as Loan)?.amount?.toLocaleString()}`} />
-                            <DetailItem label="Term" value={`${(data as Loan).month} months`} />
-                        </>
-                    ) : (
-                        <>
-                            <DetailItem label="Start Date" value={(data as Leave).start} />
-                            <DetailItem label="End Date" value={(data as Leave).end} />
-                        </>
-                    )}
-                    <DetailItem label="Application Date" value={data.createdAt} />
-                    <DetailItem
-                        label="Decision Date"
-                        value={data.decisionDate}
+                <div className="grid grid-cols-2 gap-4">
+                    <InfoCard
+                        title="Staff ID"
+                        value={data.staffId ?? ""}
                     />
-                    <DetailItem
-                        label="Status"
-                        value={
-                            <span className={`px-2 py-1 rounded-full text-sm font-semibold 
-                              ${statusColor[
-                                type === "loan"
-                                    ? data.status as "Pending" | "Approved" | "Rejected"
-                                    : data.status as "Pending" | "Approved" | "Rejected"
-                                ]}`}>
-                                {data.status}
-                            </span>
-                        }
+
+                    <InfoCard
+                        title="Staff Name"
+                        value={staffName}
                     />
-                    {decidedByName && (
-                        <DetailItem
-                            label={`${data.status} By`}
-                            value={decidedByName + ` ${decidedByPortfolio ? `(${decidedByPortfolio})` : ""}`}
-                        />
+
+                    {type === "leave" && (
+                        <>
+                            <InfoCard
+                                title="Start Date"
+                                value={(data as Leave).start}
+                            />
+
+                            <InfoCard
+                                title="End Date"
+                                value={(data as Leave).end}
+                            />
+                        </>
                     )}
 
+                    {type === "loan" && (
+                        <>
+                            <InfoCard
+                                title="Loan Amount"
+                                value={`₦${(data as Loan).amount?.toLocaleString()}`}
+                            />
+
+                            <InfoCard
+                                title="Repayment Duration"
+                                value={`${(data as Loan).month} Months`}
+                            />
+
+                            <InfoCard
+                                title="Deduction Start Month"
+                                value={(data as Loan).startMonth ?? "-"}
+                            />
+
+                            <InfoCard
+                                title="Deduction End Month"
+                                value={(data as Loan).endMonth ?? "-"}
+                            />
+
+                            <InfoCard
+                                title="Monthly Repayment"
+                                value={`₦${(data as Loan).monthlyDeduction?.toLocaleString()}`}
+                            />
+                        </>
+                    )}
+
+                    <InfoCard
+                        title="Application Date"
+                        value={data.createdAt}
+                    />
+
+                    {/* <InfoCard
+                        title="Decision Date"
+                        value={formatDate(data.updatedAt ?? "")}
+                    /> */}
                 </div>
 
                 {/* Notes Section */}
                 {data.reason && (
-                    <div className="mt-4 p-3 bg-gray-50 rounded text-gray-700 text-sm break-words">
-                        <strong>Reason:</strong> {data.reason}
+                    <div className="mt-4 bg-gray-50 border rounded-xl p-4">
+                        <h4 className="font-semibold mb-2">
+                            Reason
+                        </h4>
+
+                        <p className="text-gray-600">
+                            {data.reason}
+                        </p>
                     </div>
                 )}
 
-                {/* {(data as Loan).remark && (
-          <div className="mt-2 p-3 bg-gray-100 rounded text-gray-600 text-sm break-words">
-            <strong>Remark:</strong> {(data as Loan).reson}
-          </div>
-        )} */}
+                <ApprovalTimeline steps={approvers as ApprovalStep[]} />
+
             </div>
         </div>
     );
@@ -126,5 +155,86 @@ const DetailItem: React.FC<DetailItemProps> = ({ label, value }) => (
         <span className="text-gray-900">{value}</span>
     </div>
 );
+
+
+interface InfoCardProps {
+    title: string;
+    value: string;
+}
+
+const InfoCard = ({
+    title,
+    value,
+}: InfoCardProps) => (
+    <div className="bg-gray-50 border border-gray-100 rounded-xl p-4">
+        <div className="text-xs uppercase tracking-wide text-gray-500 mb-1">
+            {title}
+        </div>
+
+        <div className="font-semibold text-gray-800">
+            {value || "-"}
+        </div>
+    </div>
+);
+
+
+
+const ApprovalTimeline = ({ steps }: { steps: ApprovalStep[] }) => {
+    return (
+        <div className="mt-6">
+            <h4 className="font-semibold text-gray-800 mb-4">
+                Approval Progress
+            </h4>
+
+            <div className="space-y-4">
+                {steps.map((step, index) => (
+                    <div key={index} className="flex gap-4 relative">
+
+                        {index !== steps.length - 1 && (
+                            <div className="absolute left-4 top-8 h-full w-0.5 bg-gray-200" />
+                        )}
+
+                        <div
+                            className={`
+                                w-8 h-8 rounded-full flex items-center justify-center shrink-0
+                                ${step.status === "approved"
+                                    ? "bg-green-500 text-white"
+                                    : step.status === "pending"
+                                        ? "bg-orange-500 text-white animate-pulse"
+                                        : step.status === "rejected"
+                                            ? "bg-red-500 text-white"
+                                            : "bg-gray-200 text-gray-500"
+                                }
+                            `}
+                        >
+                            {step.status === "approved"
+                                ? "✓"
+                                : step.status === "rejected"
+                                    ? "✕"
+                                    : "⏳"}
+                        </div>
+
+                        <div>
+                            <div className="font-medium">{step.title}</div>
+
+                            {step.approver && (
+                                <div className="text-sm text-gray-500">
+                                    {step.approver}
+                                </div>
+                            )}
+
+                            {step.date && (
+                                <div className="text-xs text-gray-400">
+                                    {step.date}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+};
+
 
 export default RequestDetailsModal;

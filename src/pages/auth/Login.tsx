@@ -8,6 +8,8 @@ import { syncBillHistory, syncServices } from "../../utils/sync";
 import { SHORT_TIME_AMOUNT } from "../../constants";
 import { getQueryParam, validateSubdomain } from "../../utils/helper-function";
 import { setupSocket } from "../../socket";
+import { FaFingerprint } from "react-icons/fa";
+import { startAuthentication } from "@simplewebauthn/browser";
 
 const terminals = [
   { id: "t1", name: "Hotel - Terminal 1" },
@@ -26,38 +28,92 @@ export function LoginPage() {
   const [subdomain, setSubdomain] = useState<string | null>(null);
   const [showRegisterModal, setShowRegisterModal] = useState(false);
 
+  const [isUseFingerprint, setIsUseFingerprint] = useState(false);
+
   //const [loading, setLoading] = useState(false);
 
   const navigate = useNavigate();
 
   useEffect(() => {
-    // const validateSubdomain = () => {
-    //   const parts = window.location.hostname.split('.');
 
-    //   // handle cases like demo-hotel.wiventory.com or demo-hotel.localhost
-    //   const subdomain = parts[0];
+    const isEnableFingerPrint = async () => {
+      const cache = await initAllStores();
 
-    //   if (!subdomain) {
-    //     navigate("/404");
-    //     return;
-    //   }
+      const settings = await cache.getBy("settings",);
 
-      
-    // };
+      console.log(settings)
 
-    
+      const isEnableFingerPrint = !!settings?.biometricEnabled;
+      setIsUseFingerprint(isEnableFingerPrint);
+    };
+
+    isEnableFingerPrint();
     const subdomain = validateSubdomain(navigate);
     setSubdomain(subdomain);
   }, [navigate]);
 
 
+  const handleFingerprintLogin = async () => {
+    setLoading(true);
+    try {
+      const cache = await initAllStores();
 
-  const handleLogin = async () => {
+      // Check browser support
+      if (!window.PublicKeyCredential) {
+        alert("Biometric are not supported on this device or browser.");
+        return;
+      }
+
+      // Request authentication options from the backend
+      const biometricData = await cache.getBy("settings", { id: "biometric" });
+      const optionsResponse = await sendRequest(
+        "POST",
+        "/auth/passkeys/login/options",
+        { userId: biometricData.userId }
+      );
+
+      if (!optionsResponse.success) {
+        alert(optionsResponse.message || "Unable to start authentication.");
+        return;
+      };
+
+      // Ask the browser/authenticator to authenticate
+      const authenticationResponse = await startAuthentication({
+        optionsJSON: optionsResponse.data,
+      });
+
+      // Send the authentication response back to the backend
+      const verifyResponse = await sendRequest(
+        "POST",
+        "/auth/passkeys/login/verify",
+        authenticationResponse
+      );
+
+      if (verifyResponse.success) {
+        return verifyResponse;
+      } else {
+        alert(verifyResponse.message || "Authentication failed.");
+      }
+    } catch (error: any) {
+      console.error(error);
+
+      if (error.name === "NotAllowedError") {
+        alert("Authentication was cancelled or timed out.");
+        return;
+      }
+
+      alert("Fingerprint authentication failed.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleLogin = async (isBiometricLogin: boolean = false) => {
     // reset errors
     const newErrors = { identifier: "", password: "" };
 
-    if (!identifier) newErrors.identifier = "Username is required";
-    if (!password) newErrors.password = "Password is required";
+    if (!identifier && !isBiometricLogin) newErrors.identifier = "Username is required";
+    if (!password && !isBiometricLogin) newErrors.password = "Password is required";
 
     setErrors(newErrors);
     setGeneralError("");
@@ -68,13 +124,20 @@ export function LoginPage() {
       setIsDisabled(true);
 
       try {
-        const data = await sendRequest("POST", "/auth/login", {
-          identifier,
-          password,
-          subdomain,
-          // terminalId,
-        }, false);
-      
+        let data = null;
+
+        if (isBiometricLogin) {
+          data = await handleFingerprintLogin();
+        } else {
+          data = await sendRequest("POST", "/auth/login", {
+            identifier,
+            password,
+            subdomain,
+            // terminalId,
+          }, false);
+        }
+
+        if (!data) return;
         const { data: { token, user, hotel } } = data;
 
         // Create Real-Time Socket Connection
@@ -90,7 +153,7 @@ export function LoginPage() {
           ...user,
           id: "user",
         });
-        
+
         // Set data in local storage.
         if (token) localStorage.setItem("authToken", token);
         localStorage.setItem("isOnline", "true");
@@ -169,6 +232,8 @@ export function LoginPage() {
         setIsDisabled(false);
       }
     }
+
+
   };
 
   return (
@@ -206,15 +271,26 @@ export function LoginPage() {
         errorMessage={generalError}
         buttonText="Login"
         disableButton={isDisabled}
-        onSubmit={handleLogin}
+        onSubmit={() => handleLogin(false)}
         loadSpinner={loading}
         extra={
-          <p
-            className="text-gray-500 text-sm cursor-pointer"
-            onClick={() => navigate("/forgot-password")}
-          >
-            Forgot password?
-          </p>
+          <div className="text-center mt-3">
+            <p
+              className="text-gray-500 text-sm cursor-pointer mb-3"
+              onClick={() => navigate("/forgot-password")}
+            >
+              Forgot password?
+            </p>
+
+            {isUseFingerprint && <button
+              type="button"
+              onClick={() => handleLogin(true)}
+              className="flex flex-col items-center mx-auto text-gray-600 hover:text-blue-600 transition"
+            >
+              {FaFingerprint({ size: 40 })}
+              <span className="text-sm mt-1">Login with Fingerprint</span>
+            </button>}
+          </div>
         }
       />
 
@@ -231,4 +307,8 @@ export function LoginPage() {
     </>
 
   );
+}
+
+function generateAuthenticationOptions(arg0: { userVerification: string; }) {
+  throw new Error("Function not implemented.");
 }
