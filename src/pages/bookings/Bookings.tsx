@@ -176,22 +176,6 @@ const BookingPage = () => {
               0
             );
 
-            // Get cumulative amount paid
-            // const amountPaid =
-            //   Number(booking.amountPaid) ||
-            //   bookedRooms.reduce((total, room) => {
-            //     if (!room.isPaid) return total;
-
-            //     return (
-            //       total +
-            //       Math.max(
-            //         (Number(room.amount) || 0) -
-            //         (Number(room.discount) || 0),
-            //         0
-            //       )
-            //     );
-            //   }, 0);
-
             const isAllPaid = bookedRooms.every((bk) => bk.isPaid);
 
             const amountPaid = isAllPaid

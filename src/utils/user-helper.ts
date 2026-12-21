@@ -64,9 +64,9 @@ export async function filterStaffsByRole(
         return !staff.isDelete === isCurrentStaff; // show all except superAdmin
       }
 
-      if (currentUserRole === "admin") {
-        return !staff.isDelete === isCurrentStaff && staff.role === "staff"; // hide admins
-      }
+      // if (currentUserRole === "admin") {
+      //   return !staff.isDelete === isCurrentStaff && staff.role === "staff" ; // hide admins
+      // }
 
       // default: only staff
       return !staff.isDelete === isCurrentStaff;
