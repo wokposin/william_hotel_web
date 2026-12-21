@@ -64,9 +64,9 @@ export async function filterStaffsByRole(
         return !staff.isDelete === isCurrentStaff; // show all except superAdmin
       }
 
-      if (currentUserRole === "admin") {
-        return !staff.isDelete === isCurrentStaff; // hide admins
-      }
+      // if (currentUserRole === "admin") {
+      //   return !staff.isDelete === isCurrentStaff; // hide admins
+      // }
 
       // default: only staff
       return !staff.isDelete === isCurrentStaff;
@@ -181,7 +181,7 @@ export const requestTableColumn = (
   const typeColumns: TableColumn[] =
     type === "loan"
       ? [
-        { key: "amount", label: "Amount", },
+        { key: "amount", label: "Amount", responsive: "md", },
         { key: "startMonth", label: "Start Month", },
         { key: "endMonth", label: "End Month", },
       ]
@@ -234,7 +234,7 @@ export async function fetchAndSetRequests<T extends Loan | Leave>(
           month: item.month,
           startMonth: formatDate(item.startMonth),
           endMonth: formatDate(item.endMonth),
-          monthlyDeduction: item. monthlyDeduction,
+          monthlyDeduction: item.monthlyDeduction,
           reason: item.reason,
           status: capitalizeFirst(item.status),
           approvals: item.loanApprovals
