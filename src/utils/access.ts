@@ -52,8 +52,9 @@ export const protectGuestPortal = (navigate: (path: string) => void) => {
 export function checkAccess(
   feature:
     "sales" | "bookings" | "orders" | "rooms" | "loanActionAccess"
-    | "forceDeleteBooking" | "updateBooking" | "forceDeleteOrder"
-    | "leaveActionAccess" | "deleteGuest"| "updateGuest" | "notifyGuest",
+    | "forceDeleteBooking" | "updateBooking" | "forceDeleteOrder" 
+    | "leaveActionAccess" | "deleteGuest"| "updateGuest" | "notifyGuest"
+    | "deleteStaffRequest",
   access: Record<string, boolean>,
   openModal: (
     title: string,
@@ -78,6 +79,7 @@ export function checkAccess(
     notifyGuest: "You don’t have permission to send notification to guest.",
     loanActionAccess: "You don’t have permission to approve or reject loan requests.",
     leaveActionAccess: "You don’t have permission to approve or reject leave requests.",
+    deleteStaffRequest: "You don’t have permission to delete leave or loan requests.",
   };
 
   if (!access[feature]) {

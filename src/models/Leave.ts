@@ -1,7 +1,9 @@
+import Approval from "./Approval";
 import User from "./User";
 
 export default interface Leave {
     id: string;
+    updatedAt?: string;
     createdAt: string;
     staffName: string;
     status: string;
@@ -10,7 +12,9 @@ export default interface Leave {
     year: string;
     decisionDate: string;
     reason: string;
-    user?: User;
     staffId?: string;
-    decidedBy?: User;
+    staffRole?: string;
+    staffPortfolio?: string;
+    user?: User;
+    approvals?: Approval[];
 }

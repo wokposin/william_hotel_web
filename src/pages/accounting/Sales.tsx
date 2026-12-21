@@ -167,13 +167,12 @@ export default function Sales() {
     setLoading(true);
 
     const terminalId = terminal();
-
+    
     try {
       // Fetch sales from API
       const url = `/sales?terminal=${terminalId}&` +
         `startDate=${startDate}&endDate=${endDate}`
       const response = await sendRequest("GET", url);
-
 
       const sales: Sale[] = response.sales || [];
 

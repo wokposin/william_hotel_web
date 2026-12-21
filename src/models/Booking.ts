@@ -19,8 +19,4 @@ export default interface Booking {
 
   bill: Bill;
   bookedRooms?: BookedRoom[];
-
-  amountPaid?: number;
-balance?: number;
-paymentStatus?: "PENDING" | "PARTIALLY_PAID" | "PAID";
 }

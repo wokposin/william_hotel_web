@@ -45,4 +45,5 @@ export const SHORT_TIME_DURATION = 2;
 export const LATE_CHECKOUT_DURATION = 2;
 export const CURRENCY = "NGN";
 export const MAXIMUM_LEAVE_ALLOWED = "14";
-export const DEFAULT_CUSTOMER_EMAIL = "na@wiventory.com"
+export const DEFAULT_CUSTOMER_EMAIL = "na@williamscourthotel.com"
+export const COMPANY_NAME = "Williams Court Hotel & Suites";

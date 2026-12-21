@@ -8,5 +8,4 @@ export interface BookingUi {
     duration: number;
     discount: string;
     amount: string,
-    amountPaid: number;
 }
